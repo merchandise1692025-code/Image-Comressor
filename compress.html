@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Compressor</title>
+<style>
+  body { font-family: Arial; padding: 20px; background-color: #f0f4f8; color: #333; }
+  h2 { color: #1e3a8a; }
+  input, button { display: block; margin: 10px 0; padding: 5px; border-radius: 5px; border: 1px solid #ccc; }
+  button { background-color: #1e40af; color: white; border: none; cursor: pointer; }
+  button:hover { background-color: #3b82f6; }
+  #totals { margin: 10px 0; font-weight: bold; }
+  #result { display: flex; flex-wrap: wrap; margin-top: 20px; gap: 15px; }
+  .image-box { border: 1px solid #ccc; border-radius: 5px; padding: 5px; text-align: center; width: 140px; background: white; }
+  .image-box img { max-width: 120px; margin-bottom: 5px; border-radius: 5px; }
+  .size-info { font-size: 12px; color: #555; }
+  /* Popup styles */
+  .popup-overlay {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000;
+  }
+  .popup-content {
+    background: white; padding: 20px; border-radius: 10px; text-align: center; max-width: 300px;
+  }
+  .popup-content img { max-width: 100%; border-radius: 5px; }
+  .close-btn { margin-top: 10px; padding: 5px 10px; background: #1e40af; color: white; border: none; border-radius: 5px; cursor: pointer; }
+  .close-btn:hover { background: #3b82f6; }
+</style>
+</head>
+<body>
+        <h2>We truly value your support — if you find our service helpful, please consider making a donation.</h2>
+        <button aria-setsize="20" id="donateBtn" style="background-color:#f59e0b;">Donate</button>
+
+<h2>Image Compressor</h2>
+
+<label>Select Image(s):</label>
+<input type="file" id="fileInput" multiple accept="image/*">
+
+<label>Compression % (10-100):</label>
+<input type="number" id="compressPercent" value="80" min="10" max="100">
+
+<button id="compressBtn">Compress Images</button>
+<button id="downloadBtn" style="display:none;">Download All as ZIP</button>
+
+
+<div id="totals"></div>
+<div id="result"></div>
+
+<!-- Donate popup -->
+<div id="donatePopup" class="popup-overlay">
+  <div class="popup-content">
+    <h3>Support Us</h3>
+    <img src="image1.jpeg" alt="Donate">
+    <br>
+    <button class="close-btn" id="closePopupBtn">Close</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<script>
+const fileInput = document.getElementById('fileInput');
+const compressBtn = document.getElementById('compressBtn');
+const downloadBtn = document.getElementById('downloadBtn');
+const resultDiv = document.getElementById('result');
+const totalsDiv = document.getElementById('totals');
+const donateBtn = document.getElementById('donateBtn');
+const donatePopup = document.getElementById('donatePopup');
+const closePopupBtn = document.getElementById('closePopupBtn');
+
+let uploadedFiles = [];
+
+// Utility: format bytes to KB/MB
+function formatSize(sizeBytes) {
+  if (sizeBytes < 1024*1024) {
+    return (sizeBytes / 1024).toFixed(2) + " KB";
+  } else {
+    return (sizeBytes / (1024*1024)).toFixed(2) + " MB";
+  }
+}
+
+// Show previews and original size after upload
+fileInput.addEventListener('change', () => {
+  resultDiv.innerHTML = '';
+  totalsDiv.innerHTML = '';
+  uploadedFiles = Array.from(fileInput.files);
+
+  let totalOriginalBytes = 0;
+  uploadedFiles.forEach(file => {
+    if (!file.type.startsWith("image/")) return;
+    totalOriginalBytes += file.size;
+
+    const box = document.createElement('div');
+    box.className = 'image-box';
+
+    const imgEl = document.createElement('img');
+    imgEl.src = URL.createObjectURL(file);
+
+    const sizeInfo = document.createElement('div');
+    sizeInfo.className = 'size-info';
+    sizeInfo.innerHTML = `<strong>Original:</strong> ${formatSize(file.size)}`;
+
+    box.appendChild(imgEl);
+    box.appendChild(sizeInfo);
+    resultDiv.appendChild(box);
+  });
+
+  totalsDiv.innerHTML = `Total Original Size: ${formatSize(totalOriginalBytes)}`;
+});
+
+// Compress images
+compressBtn.addEventListener('click', async () => {
+  if (!uploadedFiles.length) { alert("Please select image(s)!"); return; }
+
+  const compressPercent = parseFloat(document.getElementById('compressPercent').value);
+  resultDiv.innerHTML = '';
+  totalsDiv.innerHTML = '';
+  downloadBtn.style.display = 'none';
+  const zip = new JSZip();
+
+  let totalOriginalBytes = 0;
+  let totalCompressedBytes = 0;
+
+  for (let file of uploadedFiles) {
+    if (!file.type.startsWith("image/")) continue;
+
+    totalOriginalBytes += file.size;
+    const compressedBlob = await compressImage(file, compressPercent);
+    totalCompressedBytes += compressedBlob.size;
+    zip.file(file.name, compressedBlob);
+
+    const box = document.createElement('div');
+    box.className = 'image-box';
+
+    const imgEl = document.createElement('img');
+    imgEl.src = URL.createObjectURL(compressedBlob);
+
+    const sizeInfo = document.createElement('div');
+    sizeInfo.className = 'size-info';
+    sizeInfo.innerHTML = `<strong>Original:</strong> ${formatSize(file.size)}<br>
+                          <strong>Compressed:</strong> ${formatSize(compressedBlob.size)}`;
+
+    box.appendChild(imgEl);
+    box.appendChild(sizeInfo);
+    resultDiv.appendChild(box);
+  }
+
+  totalsDiv.innerHTML = `Total Original Size: ${formatSize(totalOriginalBytes)} | Total Compressed Size: ${formatSize(totalCompressedBytes)}`;
+
+  const zipBlob = await zip.generateAsync({type:"blob"});
+  downloadBtn.onclick = () => downloadBlob(zipBlob, "compressed_images.zip");
+  downloadBtn.style.display = 'inline-block';
+});
+
+// Compress image according to compression %
+function compressImage(file, compressPercent) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        const quality = (100 - compressPercent) / 100;
+        canvas.toBlob(blob => resolve(blob), 'image/jpeg', quality);
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// Download helper
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+}
+
+// Donate popup handlers
+donateBtn.addEventListener('click', () => donatePopup.style.display = 'flex');
+closePopupBtn.addEventListener('click', () => donatePopup.style.display = 'none');
+donatePopup.addEventListener('click', (e) => { if(e.target === donatePopup) donatePopup.style.display = 'none'; });
+
+</script>
+
+</body>
+</html>
